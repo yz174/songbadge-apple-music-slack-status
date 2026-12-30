@@ -1,0 +1,2 @@
+/// Seconds since 1970.
+pub type Unix = f64;

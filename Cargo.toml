@@ -1,0 +1,9 @@
+[workspace]
+members = ["logic"]
+resolver = "3"
+
+# No panic = "abort": a panic in one worker thread must end only that thread.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
