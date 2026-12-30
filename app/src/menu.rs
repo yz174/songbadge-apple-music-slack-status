@@ -107,6 +107,11 @@ define_class!(
             touch::set_rows(rows.with(i, !rows.has(i)));
         }
 
+        #[unsafe(method(tour:))]
+        fn tour(&self, _sender: Option<&AnyObject>) {
+            on_main(|app| app.tour.open());
+        }
+
         #[unsafe(method(quit:))]
         fn quit(&self, _sender: Option<&AnyObject>) {
             NSApplication::sharedApplication(self.mtm()).terminate(None);
@@ -200,6 +205,7 @@ impl MenuTarget {
         }
         let parent = add(&menu, "Trackpad gestures", None);
         menu.setSubmenu_forItem(Some(&gestures), &parent);
+        add(&menu, "Gesture tour…", touch::working().then_some(sel!(tour:)));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         add(&menu, "Quit", Some(sel!(quit:)));
         menu
@@ -225,6 +231,8 @@ impl MenuTarget {
         alert.addButtonWithTitle(ns_string!("Cancel"));
         alert.window().setInitialFirstResponder(Some(&field));
         *self.ivars().dialog.borrow_mut() = Some((alert.clone(), field.clone()));
+        // The tour floats, and a dialog blocks its close button.
+        on_main(|app| app.tour.close());
         NSApplication::sharedApplication(mtm).activate();
         let answer = alert.runModal();
         *self.ivars().dialog.borrow_mut() = None;

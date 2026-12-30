@@ -16,7 +16,7 @@ use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventMask, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
     CGEventTapProxy, CGEventType, CGMomentumScrollPhase, CGScrollPhase,
 };
-use objc2_foundation::{NSString, NSUserDefaults};
+use objc2_foundation::{NSPoint, NSString, NSUserDefaults};
 
 use crate::shield::ShieldState;
 
@@ -148,6 +148,8 @@ static ACTUATOR: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 static CHECKED: AtomicU32 = AtomicU32::new(0);
 static BROKEN: AtomicBool = AtomicBool::new(false);
 static PRINT: AtomicBool = AtomicBool::new(false);
+/// The only rows that are on while the tour is open, whatever the menu says.
+static TEACHING: Mutex<Option<Rows>> = Mutex::new(None);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -248,6 +250,7 @@ fn restart_devices(mt: &Mt) {
     send(ended);
     sync_tap(false);
     sync_shield(ShieldState::Down);
+    crate::on_main(|app| app.tour.fingers(&[]));
     let Some(list) = NonNull::new(unsafe { (mt.create_list)() }) else { return };
     let list = unsafe { CFRetained::from_raw(list) };
     let pads: Vec<Pad> = devices(&list)
@@ -261,7 +264,7 @@ fn restart_devices(mt: &Mt) {
     if pads.is_empty() {
         return;
     }
-    *lock(&LIVE) = Some(Live { rec: Recogniser::new(rows()), pads: pads.clone(), owner: None, made: false });
+    *lock(&LIVE) = Some(Live { rec: Recogniser::new(live_rows()), pads: pads.clone(), owner: None, made: false });
     for pad in &pads {
         unsafe {
             (mt.register)(pad.device as *mut c_void, on_frame);
@@ -376,6 +379,7 @@ fn layout_ok(raw: &[MTTouch]) -> bool {
         BROKEN.store(true, Relaxed);
         sync_tap(false);
         sync_shield(ShieldState::Down);
+        crate::on_main(|app| app.tour.close());
         return false;
     }
     CHECKED.fetch_add(raw.len() as u32, Relaxed);
@@ -404,6 +408,7 @@ extern "C" fn on_frame(dev: *mut c_void, touches: *const MTTouch, n: i32, _t: f6
         count += 1;
     }
     let fingers = &fingers[..count];
+    let lifted = count == 0 && live.owner.is_some();
     live.made &= live.owner.is_some() || count == 0;
     live.owner = (count > 0).then_some(dev);
     let signal = live.rec.frame(&Frame { t, pad, fingers }, since_key);
@@ -420,6 +425,10 @@ extern "C" fn on_frame(dev: *mut c_void, touches: *const MTTouch, n: i32, _t: f6
         ACTUATOR.store(actuator as *mut c_void, Release);
     }
     send(signal);
+    if (count > 0 || lifted) && teaching() {
+        let at: Vec<NSPoint> = fingers.iter().map(|f| NSPoint::new(f64::from(f.at.x / pad.x), f64::from(f.at.y / pad.y))).collect();
+        crate::on_main(move |app| app.tour.fingers(&at));
+    }
     0
 }
 
@@ -555,9 +564,35 @@ pub fn set_rows(rows: Rows) {
     for i in 0..GESTURES.len() {
         defaults.setBool_forKey(rows.has(i), &row_key(i));
     }
+    let rows = live_rows();
     if let Some(live) = lock(&LIVE).as_mut() {
         live.rec.set_on(rows);
     }
+}
+
+/// Until `stop_teaching`. None turns every gesture off.
+pub fn teach(row: Option<usize>) {
+    set_teaching(Some(row.map_or(Rows(0), |i| Rows(0).with(i, true))));
+}
+
+pub fn stop_teaching() {
+    set_teaching(None);
+}
+
+fn set_teaching(only: Option<Rows>) {
+    *lock(&TEACHING) = only;
+    let rows = live_rows();
+    let ended = lock(&LIVE).as_mut().and_then(|live| live.rec.switch(rows));
+    send(ended);
+}
+
+pub fn teaching() -> bool {
+    lock(&TEACHING).is_some()
+}
+
+fn live_rows() -> Rows {
+    let only = *lock(&TEACHING);
+    only.unwrap_or_else(rows)
 }
 
 pub fn print_touches() -> ! {

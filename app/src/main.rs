@@ -7,6 +7,7 @@ mod player;
 mod shield;
 mod slack;
 mod touch;
+mod tour;
 mod ui;
 
 use std::{
@@ -34,7 +35,7 @@ use objc2_foundation::{
     NSString, NSTimer, NSUserDefaults, ns_string,
 };
 
-use crate::{hud::HudWindow, menu::Menu, panel::Panel, shield::Shield, slack::SlackMsg};
+use crate::{hud::HudWindow, menu::Menu, panel::Panel, shield::Shield, slack::SlackMsg, tour::TourWindow};
 
 const BUNDLE_ID: &str = "app.songbadge";
 
@@ -44,6 +45,7 @@ pub struct App {
     pub hud: HudWindow,
     pub menu: Menu,
     pub shield: Shield,
+    pub tour: TourWindow,
     pub slack: Sender<SlackMsg>,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     art: Sender<(SourceId, SongNo, Track)>,
@@ -243,6 +245,7 @@ fn run(mtm: MainThreadMarker) {
         hud: HudWindow::new(mtm),
         menu: Menu::new(mtm),
         shield: Shield::new(mtm),
+        tour: TourWindow::new(mtm),
         slack: slack::start(),
         player: player::start(),
         art: art::start(),
@@ -254,6 +257,9 @@ fn run(mtm: MainThreadMarker) {
     });
     player::listen();
     post(Event::PickSource(settings.source));
+    if touch::working() && !tour::seen() {
+        on_main(|app| app.tour.open());
+    }
 
     // SAFETY: both names are constants AppKit defines.
     let (sleep, wake) = unsafe { (NSWorkspaceWillSleepNotification, NSWorkspaceDidWakeNotification) };

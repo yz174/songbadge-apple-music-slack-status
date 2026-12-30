@@ -5,6 +5,7 @@ use std::thread;
 
 use logic::gesture::{Action, GESTURES, Gesture, Kind, Signal};
 use logic::model::{Event, Hud};
+use logic::tour::is_real;
 use objc2_core_audio::{
     AudioObjectGetPropertyData, AudioObjectHasProperty, AudioObjectIsPropertySettable, AudioObjectPropertyAddress,
     AudioObjectSetPropertyData, kAudioDevicePropertyMute, kAudioHardwarePropertyDefaultInputDevice,
@@ -14,7 +15,7 @@ use objc2_core_audio::{
 use objc2_core_graphics::{CGDisplayIsBuiltin, CGError, CGEvent, CGEventFlags, CGEventTapLocation, CGGetActiveDisplayList};
 
 use crate::hud::BRIGHTNESS;
-use crate::touch::{Tick, library, sym, tick, trusted};
+use crate::touch::{Tick, library, sym, teaching, tick, trusted};
 
 /// The main volume the volume keys move. No constant for it in the crate.
 const VOLUME: u32 = u32::from_be_bytes(*b"vmvc");
@@ -60,8 +61,17 @@ struct Run {
 }
 
 impl Run {
-    fn handle(&mut self, Signal { gesture, kind }: Signal) {
+    fn handle(&mut self, signal @ Signal { gesture, kind }: Signal) {
         let Some(g) = GESTURES.get(gesture) else { return };
+        if teaching() {
+            crate::on_main(move |app| app.tour.signal(signal));
+            if !is_real(g.action) && kind != Kind::Ended {
+                if matches!(kind, Kind::Began | Kind::Fired) {
+                    tick(Tick::Firm);
+                }
+                return;
+            }
+        }
         match kind {
             Kind::Began => {
                 self.begin(g);
