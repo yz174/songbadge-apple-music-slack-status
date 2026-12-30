@@ -1,3 +1,4 @@
+mod art;
 mod hud;
 mod player;
 mod ui;
@@ -32,6 +33,7 @@ pub struct App {
     pub model: RefCell<Model>,
     pub hud: HudWindow,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
+    art: Sender<(SourceId, SongNo, Track)>,
     timer: Timer,
     /// Held while a song plays, so App Nap does not delay the timer.
     activity: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
@@ -65,7 +67,9 @@ impl App {
                 Effect::Player(s, n, c) => {
                     self.player.send((s, n, c)).ok();
                 }
-                Effect::FindCover(..) => {}
+                Effect::FindCover(s, n, t) => {
+                    self.art.send((s, n, t)).ok();
+                }
                 Effect::Hud(h) => self.hud.show(&h),
             }
         }
@@ -153,6 +157,7 @@ fn run(mtm: MainThreadMarker) {
         model: RefCell::new(Model::new(settings)),
         hud: HudWindow::new(mtm),
         player: player::start(),
+        art: art::start(),
         timer: Timer::default(),
         activity: RefCell::new(None),
     };
