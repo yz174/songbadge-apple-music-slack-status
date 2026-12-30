@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>SongBadge</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<canvas id="light" aria-hidden="true"></canvas>
+<section id="hello" class="words" role="group" aria-labelledby="hello-title">
+  <h2 id="hello-title">Your song, on your Slack profile</h2>
+  <p>SongBadge lives in your menu bar and keeps it up to date.</p>
+  <button class="white" data-post="start">Start</button>
+</section>
+<section id="choose" class="words" role="group" aria-labelledby="choose-title">
+  <h2 id="choose-title">Where do you play music?</h2>
+  <p>If macOS asks for permission, click Allow.</p>
+  <div class="pick">
+    <button data-post="music"><img src="../assets/applemusic.png" alt="">Apple Music</button>
+    <button data-post="spotify"><img src="../assets/spotify.png" alt="">Spotify</button>
+  </div>
+  <button class="quiet" data-post="skip">Not now</button>
+</section>
+<section id="finding" class="words">
+  <p>Looking for your song</p>
+</section>
+<section id="song" class="words">
+  <h2></h2>
+  <p></p>
+</section>
+<script src="light.js"></script>
+<script src="scene.js"></script>
+</body>
+</html>

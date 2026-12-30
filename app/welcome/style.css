@@ -1,0 +1,35 @@
+* { box-sizing: border-box; margin: 0 }
+html, body { height: 100% }
+body { color: #f3f2f8; font: 14px/1.45 -apple-system, system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer }
+button:focus { outline: 0 }
+[data-keys] button:focus { outline: 3px solid #6bb7ff; outline-offset: 3px }
+img { -webkit-user-drag: none }
+.out { opacity: 0; transition: opacity .3s }
+
+#light { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.words { position: absolute; z-index: 3; left: 0; right: 0; top: calc(40% + clamp(66px, 15.5vmin, 150px) + 44px); padding: 0 20px; text-align: center; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s }
+.words h2 { font-size: clamp(22px, 3.6vmin + 6px, 36px); font-weight: 650; font-stretch: 118%; line-height: 1.14; letter-spacing: -.014em; text-wrap: balance }
+.words p { margin-top: 10px; font-size: 16px; color: rgba(243, 242, 248, .76) }
+.white { height: 44px; margin-top: 26px; padding: 0 30px; border-radius: 22px; background: #fff; color: #000; font-size: 15px; font-weight: 600 }
+.white:hover { background: #e6e8f2 }
+.pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 24px }
+.pick button { display: flex; align-items: center; gap: 11px; height: 56px; padding: 0 22px 0 14px; border-radius: 18px; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); font-size: 15px; font-weight: 600 }
+.pick button:hover { background: rgba(255, 255, 255, .2) }
+.pick img { width: 32px; height: 32px }
+.quiet { height: 34px; margin-top: 14px; padding: 0 14px; border-radius: 17px; color: rgba(243, 242, 248, .62) }
+.quiet:hover { color: #fff }
+
+#song { text-shadow: 0 1px 12px rgba(0, 0, 0, .3) }
+#song h2 { max-width: 720px; margin: 0 auto; padding: 0 .2em; text-wrap: wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+#song p { color: rgba(243, 242, 248, .86); max-width: 720px; margin-inline: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+[data-stage=hello] #hello { opacity: 1; visibility: visible; transition: opacity .7s 1.55s, visibility 0s 1.55s }
+[data-stage=choose] #choose { opacity: 1; visibility: visible; transition-delay: .15s }
+[data-stage=finding] #finding { opacity: 1; visibility: visible; transition-delay: .6s }
+[data-stage=song] #song { opacity: 1; visibility: visible; transition: opacity .5s .75s, visibility 0s .75s }
+
+@media (prefers-reduced-motion: reduce) {
+  .words { transition-duration: .2s !important; transition-delay: 0s !important }
+  [data-stage=finding] #finding { transition-delay: .6s !important }
+}
