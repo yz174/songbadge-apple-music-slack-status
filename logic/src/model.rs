@@ -236,7 +236,7 @@ impl Model {
                 }
                 None => vec![],
             },
-            Event::PickSource(source) if source == self.settings.source && self.song > 0 => vec![],
+            Event::PickSource(source) if source == self.settings.source && self.picked() => vec![],
             Event::PickSource(source) if source == self.settings.source => {
                 self.start_over(now);
                 vec![self.ask(PlayerCommand::ReadAll)]
@@ -259,6 +259,8 @@ impl Model {
                 self.panel_open = open;
                 match (open, &self.track) {
                     (false, _) => vec![],
+                    // The question would raise the macOS prompt.
+                    _ if !self.picked() => vec![],
                     (true, Some(_)) => vec![self.ask(PlayerCommand::ReadPosition)],
                     (true, None) => vec![self.ask(PlayerCommand::ReadAll)],
                 }
@@ -275,6 +277,7 @@ impl Model {
                 }
                 if read { vec![self.ask(PlayerCommand::ReadPosition)] } else { vec![] }
             }
+            Event::Woke if !self.picked() => vec![],
             Event::Woke => vec![self.ask(PlayerCommand::ReadAll)],
         }
     }
@@ -385,9 +388,15 @@ impl Model {
         }
     }
 
+    /// False after a skipped welcome, until a player is picked or says something.
+    fn picked(&self) -> bool {
+        self.song > 0
+    }
+
     pub fn panel(&self, now: Unix) -> PanelView {
         let (title, artist) = match &self.track {
             Some(t) => (t.title.clone(), t.artist.clone()),
+            None if !self.picked() => ("Pick your player".into(), "Apple Music or Spotify, below".into()),
             None if self.playing == Playing::Stopped => ("Nothing playing".into(), "Play a song to see it here".into()),
             None => ("Unknown song".into(), "Skip or restart it to show it here".into()),
         };
@@ -875,6 +884,16 @@ mod tests {
         let status = m.slack_goal(0.0).status.expect("playing");
         assert_eq!(status.line.emoji, ":applemusic-dark:");
         assert!(status.line.text.starts_with(":am1::am3::b4:"), "{}", status.line.text);
+    }
+
+    #[test]
+    fn nothing_is_asked_before_a_player_is_picked() {
+        let mut m = Model::new(settings());
+        assert!(m.update(Event::Panel { open: true }, 1.0).is_empty());
+        assert_eq!(m.panel(1.0).title, "Pick your player");
+        assert!(m.update(Event::Woke, 2.0).is_empty());
+        assert_eq!(m.update(Event::PickSource(AM), 3.0), [Effect::Player(AM, 1, ReadAll)]);
+        assert_eq!(m.update(Event::Woke, 4.0), [Effect::Player(AM, 1, ReadAll)]);
     }
 
     #[test]
