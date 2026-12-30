@@ -141,6 +141,8 @@ pub struct Model {
     /// Buffering shifts a song's start, so its position is read again at this time.
     reread_at: Option<Unix>,
     buttons: Buttons,
+    /// What we last heard from the player that is not shown. No position, because it would be old by the time we show it.
+    other: Report,
 }
 
 impl Model {
@@ -159,6 +161,7 @@ impl Model {
             end_reads: 0,
             reread_at: None,
             buttons: Buttons::Work,
+            other: Report { playing: Playing::Stopped, track: None, position: None },
         }
     }
 
@@ -167,7 +170,8 @@ impl Model {
         match event {
             Event::Player(source, report) if source == self.settings.source => self.report(report, now),
             Event::Everything(n, report) if n == self.song => self.report(report, now),
-            Event::Player(..) | Event::Everything(..) => vec![],
+            Event::Player(_, report) => self.report_other(report, now),
+            Event::Everything(..) => vec![],
             Event::Position(n, answer) if n == self.song => {
                 match answer {
                     Ok(p) => {
@@ -182,8 +186,13 @@ impl Model {
                     }
                     Err(PlayerError::NotAllowed) => self.buttons = Buttons::NeedPermission,
                     Err(PlayerError::NotRunning) => {
-                        self.buttons = Buttons::NeedPlayer;
+                        let was_playing = self.playing == Playing::Yes;
                         self.playing_is(Playing::Stopped, now);
+                        if was_playing && self.other.playing == Playing::Yes {
+                            let heard = self.show_other(now);
+                            return self.report(heard, now);
+                        }
+                        self.buttons = Buttons::NeedPlayer;
                     }
                     Err(PlayerError::Failed) => {}
                 }
@@ -227,18 +236,15 @@ impl Model {
                 None => vec![],
             },
             Event::PickSource(source) if source == self.settings.source && self.song > 0 => vec![],
-            Event::PickSource(source) => {
-                self.settings.source = source;
-                self.song += 1;
-                self.track = None;
-                self.playing = Playing::Stopped;
-                self.anchor = Anchor { position: 0.0, at: now };
-                self.cover = CoverState::NoMatch;
-                self.scrub = None;
-                self.end_reads = 0;
-                self.reread_at = None;
-                self.buttons = Buttons::Work;
+            Event::PickSource(source) if source == self.settings.source => {
+                self.start_over(now);
                 vec![self.ask(PlayerCommand::ReadAll)]
+            }
+            Event::PickSource(_) => {
+                let heard = self.show_other(now);
+                let mut effects = if heard.track.is_some() { self.report(heard, now) } else { vec![] };
+                effects.push(self.ask(PlayerCommand::ReadAll));
+                effects
             }
             Event::PickStyle(style) => {
                 self.settings.style = style;
@@ -272,7 +278,38 @@ impl Model {
         }
     }
 
+    /// The newest start wins, because people press play in one player before they pause the other.
+    fn report_other(&mut self, report: Report, now: Unix) -> Vec<Effect> {
+        if report.playing == Playing::Yes && self.other.playing != Playing::Yes {
+            self.show_other(now);
+            return self.report(report, now);
+        }
+        let track = report.track.or(self.other.track.take());
+        self.other = Report { playing: report.playing, track, position: None };
+        vec![]
+    }
+
+    fn show_other(&mut self, now: Unix) -> Report {
+        let shown = Report { playing: self.playing, track: self.track.take(), position: None };
+        self.settings.source = self.settings.source.other();
+        self.start_over(now);
+        std::mem::replace(&mut self.other, shown)
+    }
+
+    fn start_over(&mut self, now: Unix) {
+        self.song += 1;
+        self.track = None;
+        self.playing = Playing::Stopped;
+        self.anchor = Anchor { position: 0.0, at: now };
+        self.cover = CoverState::NoMatch;
+        self.scrub = None;
+        self.end_reads = 0;
+        self.reread_at = None;
+        self.buttons = Buttons::Work;
+    }
+
     fn report(&mut self, report: Report, now: Unix) -> Vec<Effect> {
+        let went_silent = self.playing == Playing::Yes && report.playing != Playing::Yes;
         self.buttons = Buttons::Work;
         let mut find = None;
         match report.track {
@@ -296,6 +333,10 @@ impl Model {
             }
         }
         self.playing = report.playing;
+        if went_silent && self.other.playing == Playing::Yes {
+            let heard = self.show_other(now);
+            return self.report(heard, now);
+        }
         let mut effects = vec![];
         match report.position {
             Some(p) => self.anchor = Anchor { position: p, at: now },
@@ -346,9 +387,7 @@ impl Model {
     pub fn panel(&self, now: Unix) -> PanelView {
         let (title, artist) = match &self.track {
             Some(t) => (t.title.clone(), t.artist.clone()),
-            None if self.playing == Playing::Stopped => {
-                ("Nothing playing".into(), format!("Play a song in {}", self.settings.source.row().name))
-            }
+            None if self.playing == Playing::Stopped => ("Nothing playing".into(), "Play a song to see it here".into()),
             None => ("Unknown song".into(), "Skip or restart it to show it here".into()),
         };
         PanelView {
@@ -458,6 +497,7 @@ mod tests {
     use PlayerCommand::*;
 
     const AM: SourceId = SourceId::AppleMusic;
+    const SP: SourceId = SourceId::Spotify;
 
     fn settings() -> Settings {
         Settings { source: AM, style: StyleId::Progress, art_on_photo: true }
@@ -470,6 +510,13 @@ mod tests {
     }
     fn heard(track: Track, playing: Playing) -> Event {
         Event::Player(AM, Report { playing, track: Some(track), position: None })
+    }
+    fn spotify(track: Track, playing: Playing) -> Event {
+        Event::Player(SP, Report { playing, track: Some(track), position: Some(9.0) })
+    }
+    fn shown(m: &Model) -> (SourceId, String) {
+        let view = m.panel(5.0);
+        (view.source, view.title)
     }
     fn art() -> Arc<Art> {
         let p = || Pixels { width: 1, height: 1, rgba: vec![0; 4] };
@@ -535,12 +582,63 @@ mod tests {
     }
 
     #[test]
-    fn the_other_source_is_ignored() {
+    fn a_player_that_starts_takes_over() {
         let mut m = playing();
-        let effects =
-            m.update(Event::Player(SourceId::Spotify, Report { playing: Playing::Yes, track: Some(bloom()), position: Some(9.0) }), 5.0);
-        assert!(effects.is_empty());
-        assert_eq!(m.panel(5.0).title, "Slow Tide");
+        assert_eq!(m.update(spotify(bloom(), Playing::Yes), 5.0), [Effect::FindCover(SP, 4, bloom())]);
+        assert_eq!(shown(&m), (SP, "Night Bloom".into()));
+        assert_eq!((position(&m, 6.0), m.settings().source), (10.0, SP));
+        m.update(Event::Cover(4, Some(art())), 6.0);
+        assert!(matches!(m.slack_goal(6.0).photo, PhotoGoal::Cover(4, SP, _)));
+        assert_eq!(m.update(Event::Next, 6.0), [Effect::Player(SP, 4, Next)]);
+    }
+
+    #[test]
+    fn a_player_that_did_not_start_does_not_take_over() {
+        let mut m = playing();
+        for silent in [Playing::Paused, Playing::Stopped] {
+            assert!(m.update(spotify(bloom(), silent), 5.0).is_empty());
+            assert_eq!(shown(&m), (AM, "Slow Tide".into()));
+        }
+        m.update(spotify(bloom(), Playing::Yes), 6.0);
+        assert!(m.update(heard(bloom(), Playing::Yes), 7.0).is_empty(), "Music only went on to its next song");
+        assert_eq!(shown(&m).0, SP);
+    }
+
+    #[test]
+    fn a_player_that_goes_silent_gives_way_to_one_that_still_plays() {
+        for silent in
+            [spotify(tide(), Playing::Paused), spotify(tide(), Playing::Stopped), Event::Position(4, Err(PlayerError::NotRunning))]
+        {
+            let mut m = playing();
+            m.update(spotify(tide(), Playing::Yes), 5.0);
+            m.update(heard(bloom(), Playing::Yes), 6.0);
+            let effects = m.update(silent, 7.0);
+            assert_eq!(shown(&m), (AM, "Night Bloom".into()));
+            assert_eq!(effects, [Effect::Player(AM, 6, ReadPosition), Effect::FindCover(AM, 6, bloom())]);
+            assert_eq!((m.panel(7.0).playing, m.panel(7.0).buttons), (true, Buttons::Work));
+        }
+    }
+
+    #[test]
+    fn a_pick_stays_until_a_player_starts() {
+        let mut m = playing();
+        m.update(Event::PickSource(SP), 5.0);
+        m.update(heard(bloom(), Playing::Yes), 6.0);
+        m.update(spotify(tide(), Playing::Paused), 6.0);
+        assert_eq!(shown(&m).0, SP);
+        m.update(heard(bloom(), Playing::Paused), 7.0);
+        m.update(heard(bloom(), Playing::Yes), 8.0);
+        assert_eq!(shown(&m), (AM, "Night Bloom".into()));
+    }
+
+    #[test]
+    fn a_pick_shows_the_song_heard_from_that_player() {
+        let mut m = playing();
+        m.update(spotify(bloom(), Playing::Paused), 4.0);
+        let effects = m.update(Event::PickSource(SP), 5.0);
+        assert_eq!(effects, [Effect::Player(SP, 4, ReadPosition), Effect::FindCover(SP, 4, bloom()), Effect::Player(SP, 4, ReadAll)]);
+        assert_eq!(shown(&m), (SP, "Night Bloom".into()));
+        assert!(!m.panel(5.0).playing);
     }
 
     #[test]
@@ -635,7 +733,7 @@ mod tests {
         assert_eq!(m.update(Event::PickSource(SourceId::Spotify), 5.0), [Effect::Player(SourceId::Spotify, 3, ReadAll)]);
         let view = m.panel(5.0);
         assert_eq!((view.title.as_str(), view.source), ("Nothing playing", SourceId::Spotify));
-        assert_eq!(view.artist, "Play a song in Spotify");
+        assert_eq!(view.artist, "Play a song to see it here");
         assert!(view.time.is_none());
         assert_eq!(m.update(Event::PlayPause, 6.0), [Effect::Player(SourceId::Spotify, 3, PlayPause)]);
     }

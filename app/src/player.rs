@@ -105,9 +105,18 @@ fn player_worker(rx: Receiver<Job>) {
             continue;
         }
         let answer = autoreleasepool(|_| run(job));
+        let plays = matches!(&answer, Some(Event::Everything(_, report)) if report.playing == Playing::Yes);
         waiting.extend(rx.try_iter());
         if let Some(answer) = answer.filter(|_| !outdated(&job, &waiting)) {
             post(answer);
+        }
+        // Players only announce changes, so one that was already playing has to be asked.
+        let other = job.0.other();
+        if job.2 == PlayerCommand::ReadAll
+            && !plays
+            && let Ok(report) = autoreleasepool(|_| read_all(other.row()))
+        {
+            post(Event::Player(other, report));
         }
     }
 }

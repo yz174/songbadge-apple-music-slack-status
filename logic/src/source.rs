@@ -56,4 +56,11 @@ impl SourceId {
     pub fn row(self) -> &'static Source {
         &SOURCES[self as usize]
     }
+
+    pub fn other(self) -> SourceId {
+        match self {
+            SourceId::AppleMusic => SourceId::Spotify,
+            SourceId::Spotify => SourceId::AppleMusic,
+        }
+    }
 }
