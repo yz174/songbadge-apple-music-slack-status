@@ -1,4 +1,5 @@
 mod player;
+mod ui;
 
 use std::{
     cell::{OnceCell, RefCell},
