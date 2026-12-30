@@ -1,6 +1,7 @@
 /target
 /SongBadge.app
 /*.dmg
+/Slack-emoji.zip
 .DS_Store
 .env*
 *.p12
