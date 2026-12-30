@@ -330,4 +330,11 @@ mod tests {
         assert!(left[2] > left[1], "left edge leans blue: {left:?}");
         assert!(right[1] > right[2], "right edge leans green: {right:?}");
     }
+
+    #[test]
+    fn an_image_with_too_many_pixels_is_not_decoded() {
+        let blank = |w, h| png(&canvas(w, h).expect("a canvas")).expect("a photo");
+        assert!(decode(&blank(3000, 3000)).is_some());
+        assert!(decode(&blank(8000, 6300)).is_none());
+    }
 }
