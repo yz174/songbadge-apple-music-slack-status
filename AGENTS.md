@@ -46,13 +46,13 @@ The `codesign` line proves that the app comes from this project. If it fails, no
 
 If macOS blocks the app, the user opens System Settings → Privacy & Security and clicks **Open Anyway**. That click is theirs to make.
 
-On the first start a short gesture tour opens. Tell the user that trackpad gestures are on, that holding a top corner of the trackpad mutes the microphone, and that they can turn each gesture off under **Trackpad gestures** in the right-click menu.
+On the first start a welcome covers the screen. The user clicks **Start**, picks a player and clicks **Allow** if macOS asks, and then SongBadge's player opens under the music note. Escape skips the welcome, and later starts don't show it. You can't click through it for the user. Tell the user that trackpad gestures are on, that holding a top corner of the trackpad mutes the microphone, and that they can turn each gesture off under **Trackpad gestures** in the right-click menu.
 
 Done when `pgrep -x songbadge` prints a number and the user sees a music note in the menu bar. If the note is missing, the menu bar may be full, and quitting another menu bar app makes room.
 
 ### 2. Let it see the music
 
-The user plays a song. macOS asks whether SongBadge may control Music or Spotify, and they click **Allow**. If they clicked **Don't Allow**, they can turn it on in System Settings → Privacy & Security → Automation.
+In the welcome, the user picks Apple Music or Spotify. SongBadge opens that app if it's closed, and macOS asks whether SongBadge may control it. They click **Allow**, then play a song. If they clicked **Don't Allow**, they can turn it on in System Settings → Privacy & Security → Automation.
 
 Done when a click on the music note shows the song in the player.
 

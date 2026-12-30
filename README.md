@@ -21,9 +21,9 @@ A free macOS menu bar app with a small player and trackpad gestures.
 ## Install
 
 1. Open the DMG and drag SongBadge into Applications.
-2. Open it. macOS blocks it the first time, because I don't pay for Apple's $99 a year developer account.
-3. Go to System Settings → Privacy & Security and click **Open Anyway**.
-4. Let it control Music or Spotify when macOS asks.
+2. Open it. macOS stops it the first time, because I don't pay for Apple's $99 a year developer account. Click **Done**.
+3. Open System Settings → Privacy & Security, scroll down and click **Open Anyway**.
+4. Click **Start**, pick Apple Music or Spotify and click **Allow** when macOS asks.
 
 Or let your AI agent do it. Send it the link to this repo and say **"Set this up for me"**. It finds the steps in [AGENTS.md](AGENTS.md).
 
@@ -46,7 +46,7 @@ Pick one in the player.
 
 <img src="docs/tour.png" align="right" width="290" alt="SongBadge gesture tour showing two fingers on the left edge of the trackpad to change the volume">
 
-Use two fingers, in any app. For the edges, put one finger right on the rim. A short tour shows you each one.
+Use two fingers, in any app. For the edges, put one finger right on the rim. A short tour shows you each one. Open it with **Learn the gestures** on the card after the first start, or with **Gesture tour…** in the right-click menu.
 
 | Gesture | What it does |
 |---|---|
@@ -66,7 +66,7 @@ You can turn each one off in the menu.
 <summary><b>Slack icons and progress bar</b></summary>
 <br>
 
-Slack shows these as custom emoji. [Add the pictures](https://slack.com/help/articles/206870177-Add-custom-emoji) from the **Slack emoji** folder in the DMG and name each one like its file, then quit and reopen SongBadge. Without them you get a plain 🎧 or 💿 and no bar.
+Slack shows these as custom emoji. [Download the pictures](https://github.com/yz174/songbadge-apple-music-slack-status/releases/latest/download/Slack-emoji.zip), [add each one](https://slack.com/help/articles/206870177-Add-custom-emoji) and name it like its file, then quit and reopen SongBadge. Without them you get a plain 🎧 or 💿 and no bar.
 
 | For | Add |
 |---|---|
