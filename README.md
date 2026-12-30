@@ -1,45 +1,70 @@
+<div align="center">
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/note-dark.svg">
+<img src="docs/note.svg" width="88" alt="">
+</picture>
+
 # SongBadge
 
-SongBadge is a free macOS menu bar app that shows the Apple Music or Spotify song you're playing as your Slack status, like Discord does. It also has a small player and seven trackpad gestures.
+Your Apple Music or Spotify song as your Slack status, like on Discord.<br>
+A free macOS menu bar app with a small player and trackpad gestures.
 
-<p align="center">
-  <img src="docs/status.png" width="640" alt="Four Slack status styles for one song: Progress with a progress bar, Clean, Record and On loop">
-</p>
-<p align="center">
-  <img src="docs/panel.png" height="520" alt="SongBadge player with album cover, song position, playback buttons and Slack status styles">
-  <img src="docs/tour.png" height="520" alt="SongBadge gesture tour showing two fingers on the left edge of the trackpad to change the volume">
-</p>
+<a href="https://github.com/yz174/songbadge-apple-music-slack-status/releases/latest/download/SongBadge.dmg"><img src="docs/download.svg" height="48" alt="Download for Mac"></a>
 
-**[Download SongBadge](https://github.com/yz174/songbadge-apple-music-slack-status/releases/latest/download/SongBadge.dmg)** for Macs with Apple silicon, macOS 14 or later.
+<sub>macOS 14 or later, Apple silicon</sub>
 
-## How do I install it?
+<img src="docs/hero.webp" width="100%" alt="Illustration of the SongBadge player next to Slack. The song that is playing shows up as the Slack status, with a progress bar, and the album cover frames the profile photo.">
+
+</div>
+
+## Install
 
 1. Open the DMG and drag SongBadge into Applications.
-2. Open SongBadge. macOS blocks it the first time, because I don't pay for Apple's $99 a year developer account.
-3. Open System Settings, go to Privacy & Security, scroll down and click **Open Anyway**. Apple explains this step [here](https://support.apple.com/en-us/102445).
-4. Allow SongBadge to control Music when macOS asks. The player buttons need it.
+2. Open it. macOS blocks it the first time, because I don't pay for Apple's $99 a year developer account.
+3. Go to System Settings → Privacy & Security and click **Open Anyway**.
+4. Let it control Music or Spotify when macOS asks.
 
-A short tour opens and lets you practise each gesture. After that, look for the music note in your menu bar. Click it for the player, right-click it for the menu.
+## Connect Slack
 
-## How do I show Apple Music on my Slack status?
+1. Right-click the music note in your menu bar and choose **Connect Slack…**
+2. Click **Create the Slack app…**, pick your workspace and install it.
+3. On Slack's page, open **OAuth & Permissions** and copy the **User OAuth Token**.
+4. Paste it into SongBadge and click **Connect**. It stays in your Mac's Keychain.
 
-1. Right-click the music note and choose **Connect Slack…**
-2. Click **Create the Slack app…** and pick your workspace. Click Create and Install, then Allow. This Slack app is your own. Some workspaces ask an admin to approve it first.
-3. In the app's settings on Slack, open **OAuth & Permissions** and copy the **User OAuth Token**.
-4. Paste it into SongBadge and click **Connect**.
+Now play something. SongBadge follows the app you started last and clears your status about a minute after the music stops. If you set a status yourself, it leaves that alone.
 
-Play a song and your status changes with it. It clears about a minute after the music stops. If you set a status yourself, SongBadge leaves it alone until you clear it.
+## Status styles
 
-## How do I show Spotify on my Slack status?
+Pick one in the player.
 
-The same way. Pick Spotify in the player. I built the Spotify part without testing it on a real account, so please [open an issue](https://github.com/yz174/songbadge-apple-music-slack-status/issues) if something is off.
+<img src="docs/status.png" width="560" alt="Four Slack status styles for one song: Progress with a progress bar, Clean, Record and On loop">
 
-## How do I get the icons and the progress bar?
+## Gestures
 
-Slack shows them as custom emoji, so your workspace needs the pictures from the **Slack emoji** folder in the DMG. They're also in [`emoji`](emoji).
+<img src="docs/tour.png" align="right" width="290" alt="SongBadge gesture tour showing two fingers on the left edge of the trackpad to change the volume">
 
-1. In Slack, click your workspace name and open the page for customizing the workspace. Slack explains it [here](https://slack.com/help/articles/206870177-Add-custom-emoji).
-2. Add each picture and give it the same name as its file, for example `applemusic-dark`.
+Use two fingers, in any app. For the edges, put one finger right on the rim. A short tour shows you each one.
+
+| Gesture | What it does |
+|---|---|
+| Slide on the left edge | Volume |
+| Slide on the right edge | Brightness |
+| Slide on the top edge | Move through the song |
+| Slide on the bottom edge | Next or previous song, or switch tabs |
+| Tap a top corner | Play or pause |
+| Hold a top corner | Mute your microphone |
+| Draw a circle in the middle | Volume knob |
+
+You can turn each one off in the menu.
+
+## More
+
+<details>
+<summary><b>Slack icons and progress bar</b></summary>
+<br>
+
+Slack shows these as custom emoji. [Add the pictures](https://slack.com/help/articles/206870177-Add-custom-emoji) from the **Slack emoji** folder in the DMG and name each one like its file. Without them you get a plain 🎧 or 💿 and no bar.
 
 | For | Add |
 |---|---|
@@ -49,56 +74,62 @@ Slack shows them as custom emoji, so your workspace needs the pictures from the 
 | Progress bar, Apple Music | `am1` `am2` `am3` `b4` `b5` |
 | Progress bar, Spotify | `sp1` `sp2` `sp3` `b4` `b5` |
 
-Without them you get a plain 🎧 or 💿 and no bar.
+</details>
 
-## Which trackpad gestures are there?
+<details>
+<summary><b>Album cover as your Slack photo</b></summary>
+<br>
 
-All of them use two fingers and work in every app. For the edges, put one finger right on the rim.
+Turn on **Album art on my photo** in the player. Your own photo comes back when the music stops, when you quit and when you disconnect.
 
-| Gesture | What it does |
-|---|---|
-| Slide on the left edge | Volume |
-| Slide on the right edge | Screen brightness |
-| Slide on the top edge | Move through the song |
-| Slide on the bottom edge | Next or previous song, or switch tabs |
-| Tap a top corner | Play or pause |
-| Hold a top corner | Mute or unmute your microphone |
-| Draw a circle in the middle | Volume knob |
+</details>
 
-You can turn each one off under **Trackpad gestures** in the menu. Switching tabs needs the Accessibility permission, so it's off until you ask for it there.
+<details>
+<summary><b>Privacy</b></summary>
+<br>
 
-## Can the album cover be my Slack photo?
+- There's no server of mine and no tracking.
+- With your token, SongBadge can read profiles, change yours and list custom emoji. It can't read messages.
+- To find a cover, it may send the song and artist to Apple's public search. Spotify covers come from Spotify.
+- After an update, macOS may ask for your Mac password so SongBadge can read its token again.
 
-Yes. Turn on **Album art on my photo** in the player. SongBadge saves your own photo first and puts it back when the music stops, when you quit and when you disconnect.
+</details>
 
-## Is it safe?
+<details>
+<summary><b>Known limits</b></summary>
+<br>
 
-- Your Slack token stays in your Mac's Keychain. With it, SongBadge can read profiles, change yours and see the list of custom emoji. It can't read messages.
-- SongBadge sends your status to Slack. To find a cover, it sends the song and artist to Apple's public search, or the track link to Spotify. There's no server of mine and no tracking.
-- After an update, macOS may ask for your Mac password so that SongBadge can read its token again.
-
-## What doesn't work yet?
-
-- Intel Macs.
-- Scrolls that start right on an edge can get ignored, and the circle gesture also scrolls the page a little.
-- A two-finger right-click doesn't work in the top corners while the corner gestures are on.
+- It doesn't run on Intel Macs.
+- Scrolls that start right on an edge can get ignored, and the circle also scrolls the page a little.
+- Two-finger right-click doesn't work in the top corners while the corner gestures are on.
 - The microphone gesture mutes only your main microphone.
-- Apple has no official way to read the trackpad like this, so a macOS update could break the gestures. SongBadge switches them off if the data looks wrong.
+- Switching tabs needs the Accessibility permission, so it's off until you turn it on in the menu.
+- Apple has no official way to read the trackpad like this, so a macOS update could break the gestures.
 
-## How do I remove it?
+</details>
+
+<details>
+<summary><b>Uninstall</b></summary>
+<br>
 
 Choose **Disconnect Slack** in the menu, quit SongBadge and move it to the Trash. You can delete your Slack app at [api.slack.com/apps](https://api.slack.com/apps).
 
-## How do I build it myself?
+</details>
+
+<details>
+<summary><b>Build it yourself</b></summary>
+<br>
 
 You need [Rust](https://rustup.rs) and Xcode's command line tools.
 
 ```bash
-./bundle.sh
+./bundle.sh             # makes SongBadge.app
+./dmg.sh                # packs it into a DMG
+cargo test --workspace  # runs the tests
 ```
 
-This makes `SongBadge.app`. `./dmg.sh` packs it into a DMG, and `cargo test --workspace` runs the tests.
+</details>
 
 ## License
 
-The code is [MIT](LICENSE). The Apple Music and Spotify icons belong to their owners. SongBadge has no connection to Apple, Spotify or Slack.
+[MIT](LICENSE). The Apple Music and Spotify icons belong to their owners. SongBadge has no connection to Apple, Spotify or Slack.
