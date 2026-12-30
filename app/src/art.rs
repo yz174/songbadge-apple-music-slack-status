@@ -46,14 +46,14 @@ pub fn start() -> Sender<(SourceId, SongNo, Track)> {
 }
 
 fn art_worker(rx: Receiver<(SourceId, SongNo, Track)>) {
-    type Song = (String, String, String);
+    type Song = (SourceId, String, String, String);
     let mut recent: VecDeque<(Song, Option<Arc<Art>>)> = VecDeque::new();
     while let Ok(mut job) = rx.recv() {
         while let Ok(newer) = rx.try_recv() {
             job = newer;
         }
         let (source, song, track) = job;
-        let key = (track.title.clone(), track.artist.clone(), track.album.clone());
+        let key = (source, track.title.clone(), track.artist.clone(), track.album.clone());
         let art = match recent.iter().find(|(k, _)| *k == key) {
             Some((_, art)) => art.clone(),
             None => {
