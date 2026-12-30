@@ -133,8 +133,15 @@ pub fn decode(bytes: &[u8]) -> Option<Pixels> {
     Some(Pixels { width, height, rgba })
 }
 
+/// A small file can hold a huge image, and decoding takes at least 4 bytes a pixel.
+const MAX_PIXELS: isize = 50_000_000;
+
 fn image(bytes: &[u8]) -> Option<Retained<CGImage>> {
-    NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(bytes))?.CGImage()
+    let image = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(bytes))?;
+    if image.pixelsWide().saturating_mul(image.pixelsHigh()) > MAX_PIXELS {
+        return None;
+    }
+    image.CGImage()
 }
 
 fn canvas(width: usize, height: usize) -> Option<CFRetained<CGContext>> {
