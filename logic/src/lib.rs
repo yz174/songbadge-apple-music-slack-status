@@ -1,3 +1,5 @@
+pub mod cover;
+pub mod model;
 pub mod source;
 
 /// Seconds since 1970.
