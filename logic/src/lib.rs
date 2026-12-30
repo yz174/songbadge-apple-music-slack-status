@@ -4,6 +4,7 @@ pub mod model;
 pub mod slack;
 pub mod source;
 pub mod status;
+pub mod tour;
 
 /// Seconds since 1970.
 pub type Unix = f64;
