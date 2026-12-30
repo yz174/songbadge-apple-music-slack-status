@@ -593,6 +593,14 @@ mod tests {
     }
 
     #[test]
+    fn slack_cannot_make_us_wait_forever() {
+        let busy = ureq::http::Response::builder().status(429).header("retry-after", u64::MAX.to_string());
+        let sent = busy.body(ureq::Body::builder().data("")).expect("a response");
+        let Err(Fail::Wait(at)) = answer(Ok(sent)) else { panic!("it should wait") };
+        assert!(at <= Instant::now() + Duration::from_secs(3600));
+    }
+
+    #[test]
     fn photos_come_only_from_slack_and_gravatar_over_https() {
         assert!(allowed("https://avatars.slack-edge.com/2024/abc_original.jpg"));
         assert!(allowed("https://secure.gravatar.com/avatar/abc?s=512"));
