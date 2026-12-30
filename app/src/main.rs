@@ -2,31 +2,35 @@ mod art;
 mod hud;
 mod panel;
 mod player;
+mod slack;
 mod ui;
 
 use std::{
     cell::{OnceCell, RefCell},
     ptr::NonNull,
-    sync::mpsc::Sender,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::mpsc::{Sender, channel},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use block2::RcBlock;
-use dispatch2::DispatchQueue;
+use dispatch2::{DispatchQueue, DispatchTime};
 use logic::{
     Unix,
     model::*,
     source::{SOURCES, SourceId},
     status::{STYLES, StyleId},
 };
-use objc2::{MainThreadMarker, rc::Retained, runtime::ProtocolObject};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace, NSWorkspaceDidWakeNotification};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained, runtime::ProtocolObject};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSRunningApplication, NSWorkspace,
+    NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
+};
 use objc2_foundation::{
-    NSActivityOptions, NSNotification, NSNotificationName, NSObjectProtocol, NSProcessInfo, NSRunLoop, NSRunLoopCommonModes, NSString,
-    NSTimer, NSUserDefaults, ns_string,
+    NSActivityOptions, NSNotification, NSNotificationName, NSObject, NSObjectProtocol, NSProcessInfo, NSRunLoop, NSRunLoopCommonModes,
+    NSString, NSTimer, NSUserDefaults, ns_string,
 };
 
-use crate::{hud::HudWindow, panel::Panel};
+use crate::{hud::HudWindow, panel::Panel, slack::SlackMsg};
 
 const BUNDLE_ID: &str = "app.songbadge";
 
@@ -34,6 +38,7 @@ pub struct App {
     pub model: RefCell<Model>,
     pub panel: Panel,
     pub hud: HudWindow,
+    pub slack: Sender<SlackMsg>,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     art: Sender<(SourceId, SongNo, Track)>,
     timer: Timer,
@@ -83,6 +88,7 @@ impl App {
         let view = model.panel(now);
         self.hold_activity(view.playing);
         self.panel.show(&view);
+        self.slack.send(SlackMsg::Goal(model.slack_goal(now))).ok();
         self.timer.set(model.next_wake(now));
     }
 
@@ -141,6 +147,44 @@ fn save(s: Settings) {
     d.setBool_forKey(s.art_on_photo, ns_string!("artOnPhoto"));
 }
 
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements, and Delegate does not implement Drop.
+    #[unsafe(super = NSObject)]
+    #[thread_kind = MainThreadOnly]
+    struct Delegate;
+
+    unsafe impl NSObjectProtocol for Delegate {}
+
+    unsafe impl NSApplicationDelegate for Delegate {
+        #[unsafe(method(applicationShouldTerminate:))]
+        fn should_terminate(&self, _sender: &NSApplication) -> NSApplicationTerminateReply {
+            let done: Box<dyn FnOnce() + Send> = Box::new(|| DispatchQueue::main().exec_async(reply_terminate));
+            let sent = APP.with(|app| app.get().is_some_and(|app| app.slack.send(SlackMsg::Quit(done)).is_ok()));
+            if !sent {
+                return NSApplicationTerminateReply::TerminateNow;
+            }
+            if let Ok(late) = DispatchTime::try_from(Duration::from_secs(7)) {
+                DispatchQueue::main().after(late, reply_terminate).ok();
+            }
+            NSApplicationTerminateReply::TerminateLater
+        }
+    }
+);
+
+impl Delegate {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(());
+        // SAFETY: NSObject's init has this signature.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+fn reply_terminate() {
+    if let Some(mtm) = MainThreadMarker::new() {
+        NSApplication::sharedApplication(mtm).replyToApplicationShouldTerminate(true);
+    }
+}
+
 fn main() {
     run(MainThreadMarker::new().expect("main runs on the main thread"));
 }
@@ -154,12 +198,15 @@ fn run(mtm: MainThreadMarker) {
 
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let delegate = Delegate::new(mtm);
+    app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
 
     let settings = load();
     let state = App {
         model: RefCell::new(Model::new(settings)),
         panel: Panel::new(mtm),
         hud: HudWindow::new(mtm),
+        slack: slack::start(),
         player: player::start(),
         art: art::start(),
         timer: Timer::default(),
@@ -171,10 +218,20 @@ fn run(mtm: MainThreadMarker) {
     player::listen();
     post(Event::PickSource(settings.source));
 
-    // SAFETY: the name is a constant AppKit defines.
-    let wake = unsafe { NSWorkspaceDidWakeNotification };
+    // SAFETY: both names are constants AppKit defines.
+    let (sleep, wake) = unsafe { (NSWorkspaceWillSleepNotification, NSWorkspaceDidWakeNotification) };
+    // macOS holds the sleep back while this runs, for up to 30 s.
+    observe(sleep, || {
+        let (cleaned, wait) = channel();
+        let done = Box::new(move || {
+            let _ = cleaned.send(());
+        });
+        APP.with(|app| app.get().map(|app| app.slack.send(SlackMsg::Sleep(done))));
+        wait.recv_timeout(Duration::from_secs(7)).ok();
+    });
     // The song may have stopped while the clock ran on.
     observe(wake, || {
+        APP.with(|app| app.get().map(|app| app.slack.send(SlackMsg::Wake)));
         post(Event::Woke);
     });
 
