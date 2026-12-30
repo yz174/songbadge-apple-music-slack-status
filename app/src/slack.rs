@@ -20,6 +20,8 @@ use ureq::unversioned::multipart::{Form, Part};
 
 const SERVICE: &str = "SongBadge";
 const ACCOUNT: &str = "slack";
+/// `errSecItemNotFound`.
+const NOT_IN_KEYCHAIN: i32 = -25300;
 /// Skips and duplicate events cost no write.
 const SETTLE: Duration = Duration::from_millis(1500);
 /// A pause shorter than this leaves the status and the cover up.
@@ -225,7 +227,10 @@ impl Worker {
         if !self.may_leave() {
             return self.report(SlackReport::StillConnected);
         }
-        delete_generic_password(SERVICE, ACCOUNT).ok();
+        // macOS can refuse, for example while the Keychain is locked, and then the token is still saved.
+        if delete_generic_password(SERVICE, ACCOUNT).is_err_and(|e| e.code() != NOT_IN_KEYCHAIN) {
+            return;
+        }
         *self = self.fresh(None);
         self.report(SlackReport::NotConnected);
     }
