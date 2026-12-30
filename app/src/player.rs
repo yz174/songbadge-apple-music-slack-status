@@ -67,6 +67,8 @@ fn read(source: &Source, text: impl Fn(&str) -> Option<String>, number: impl Fn(
         "Stopped" => Playing::Stopped,
         _ => return None,
     };
+    // Any program can send this notification, and an endless song would hang the app.
+    let number = |key: &str| number(key).filter(|n| n.abs() < 1e9);
     let track = text("Name").filter(|t| !t.is_empty()).map(|title| Track {
         title,
         artist: text("Artist").unwrap_or_default(),
