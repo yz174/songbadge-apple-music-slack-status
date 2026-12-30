@@ -1,3 +1,4 @@
+mod hud;
 mod player;
 mod ui;
 
@@ -23,10 +24,13 @@ use objc2_foundation::{
     NSTimer, NSUserDefaults, ns_string,
 };
 
+use crate::hud::HudWindow;
+
 const BUNDLE_ID: &str = "app.songbadge";
 
 pub struct App {
     pub model: RefCell<Model>,
+    pub hud: HudWindow,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     timer: Timer,
     /// Held while a song plays, so App Nap does not delay the timer.
@@ -61,7 +65,8 @@ impl App {
                 Effect::Player(s, n, c) => {
                     self.player.send((s, n, c)).ok();
                 }
-                Effect::FindCover(..) | Effect::Hud(_) => {}
+                Effect::FindCover(..) => {}
+                Effect::Hud(h) => self.hud.show(&h),
             }
         }
         let model = self.model.borrow();
@@ -144,8 +149,13 @@ fn run(mtm: MainThreadMarker) {
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
     let settings = load();
-    let state =
-        App { model: RefCell::new(Model::new(settings)), player: player::start(), timer: Timer::default(), activity: RefCell::new(None) };
+    let state = App {
+        model: RefCell::new(Model::new(settings)),
+        hud: HudWindow::new(mtm),
+        player: player::start(),
+        timer: Timer::default(),
+        activity: RefCell::new(None),
+    };
     APP.with(|cell| {
         let _ = cell.set(state);
     });
