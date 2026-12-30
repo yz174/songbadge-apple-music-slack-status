@@ -194,7 +194,7 @@ fn current_track(row: &Source, pid: i32) -> Option<Track> {
     let track = property(b"pTrk", None).ok()?;
     let read = |code: &[u8; 4]| get(pid, &*property(code, Some(&*track)).ok()?).ok();
     let text = |code: &[u8; 4]| read(code)?.stringValue().map(|s| s.to_string());
-    // GUESS: Spotify's dictionary gives the duration in milliseconds, Music's in seconds.
+    // Spotify's dictionary says seconds, but the answer is in milliseconds.
     let unit = if row.id == SourceId::Spotify { 1000.0 } else { 1.0 };
     Some(Track {
         title: text(b"pnam").filter(|t| !t.is_empty())?,

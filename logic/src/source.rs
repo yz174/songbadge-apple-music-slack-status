@@ -39,7 +39,7 @@ pub const SOURCES: [Source; 2] = [
         bundle_id: "com.spotify.client",
         notification: "com.spotify.client.PlaybackStateChanged",
         length_key: "Duration",
-        play_pause: *b"spfyPlPs", // not tried with a real Spotify yet
+        play_pause: *b"spfyPlPs",
         next: *b"spfyNext",
         previous: *b"spfyPrev",
         emoji: ":spotify:",
