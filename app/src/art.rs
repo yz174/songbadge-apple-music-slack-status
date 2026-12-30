@@ -77,7 +77,7 @@ fn find(source: SourceId, track: &Track) -> Option<Option<Arc<Art>>> {
             }
             itunes(track).ok()?
         }
-        SourceId::Spotify => oembed(&player::spotify_track_id()?).ok()?,
+        SourceId::Spotify => Some(player::spotify_cover(track)?),
     };
     let Some(url) = url else { return Some(None) };
     let bytes = fetch(&url, 10 << 20).ok()?;
@@ -109,12 +109,6 @@ fn itunes(track: &Track) -> Result<Option<String>, ureq::Error> {
         .filter(|c| !c.artwork.is_empty())
         .collect();
     Ok(best(track, &candidates).map(|c| c.artwork.replace("100x100bb", "1000x1000bb")))
-}
-
-fn oembed(id: &str) -> Result<Option<String>, ureq::Error> {
-    let mut response = agent().get("https://open.spotify.com/oembed").query("url", format!("spotify:track:{id}")).call()?;
-    let answer: Value = response.body_mut().read_json()?;
-    Ok(answer["thumbnail_url"].as_str().map(String::from))
 }
 
 pub fn build(encoded: Vec<u8>) -> Option<Art> {

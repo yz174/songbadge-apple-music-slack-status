@@ -10,18 +10,11 @@ use objc2_foundation::{
     NSNotificationSuspensionBehavior, NSNumber, NSString,
 };
 use std::collections::VecDeque;
-use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 type Desc = Retained<NSAppleEventDescriptor>;
 type Job = (SourceId, SongNo, PlayerCommand);
-
-static SPOTIFY_TRACK: Mutex<Option<String>> = Mutex::new(None);
-
-pub fn spotify_track_id() -> Option<String> {
-    SPOTIFY_TRACK.lock().ok()?.clone()
-}
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -64,11 +57,6 @@ fn parse(source: &Source, info: &NSDictionary) -> Option<Report> {
     let get = |key: &str| info.objectForKey(&NSString::from_str(key));
     let text = |key: &str| get(key)?.downcast_ref::<NSString>().map(|s| s.to_string());
     let number = |key: &str| get(key)?.downcast_ref::<NSNumber>().map(|n| n.doubleValue());
-    if source.id == SourceId::Spotify
-        && let Ok(mut id) = SPOTIFY_TRACK.lock()
-    {
-        *id = text("Track ID").map(|t| t.trim_start_matches("spotify:track:").to_string());
-    }
     read(source, text, number)
 }
 
@@ -232,6 +220,17 @@ pub fn current_artwork(source: SourceId, title: &str) -> Option<Vec<u8>> {
         let bytes = get(pid, &*property(code, Some(&*artwork)).ok()?).ok()?.data().to_vec();
         (!bytes.is_empty()).then_some(bytes)
     })
+}
+
+pub fn spotify_cover(track: &Track) -> Option<String> {
+    let row = SourceId::Spotify.row();
+    let pid = pid(row).ok()?;
+    let url = property(b"aUrl", Some(&*property(b"pTrk", None).ok()?)).ok()?;
+    let url = get(pid, &url).ok()?.stringValue()?.to_string();
+    let current = current_track(row, pid)?;
+    // The title can differ from the one in Spotify's notification, so it is not compared.
+    let same_length = current.length.zip(track.length).is_some_and(|(a, b)| (a - b).abs() < 1.0);
+    (current.artist == track.artist && same_length && url.starts_with("https://")).then_some(url)
 }
 
 const fn fcc(code: &[u8; 4]) -> u32 {
