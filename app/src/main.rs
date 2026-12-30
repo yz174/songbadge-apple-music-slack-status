@@ -1,0 +1,156 @@
+use std::{
+    cell::{OnceCell, RefCell},
+    ptr::NonNull,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use block2::RcBlock;
+use dispatch2::DispatchQueue;
+use logic::{
+    Unix,
+    model::*,
+    source::{SOURCES, SourceId},
+    status::{STYLES, StyleId},
+};
+use objc2::{MainThreadMarker, rc::Retained, runtime::ProtocolObject};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace, NSWorkspaceDidWakeNotification};
+use objc2_foundation::{
+    NSActivityOptions, NSNotification, NSNotificationName, NSObjectProtocol, NSProcessInfo, NSRunLoop, NSRunLoopCommonModes, NSString,
+    NSTimer, NSUserDefaults, ns_string,
+};
+
+const BUNDLE_ID: &str = "app.songbadge";
+
+pub struct App {
+    pub model: RefCell<Model>,
+    timer: Timer,
+    /// Held while a song plays, so App Nap does not delay the timer.
+    activity: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
+}
+
+thread_local! {
+    static APP: OnceCell<App> = const { OnceCell::new() };
+}
+
+pub fn on_main(f: impl FnOnce(&App) + Send + 'static) {
+    DispatchQueue::main().exec_async(move || {
+        APP.with(|app| {
+            if let Some(app) = app.get() {
+                f(app)
+            }
+        })
+    });
+}
+
+pub fn post(event: Event) {
+    on_main(move |app| app.handle(event))
+}
+
+impl App {
+    fn handle(&self, event: Event) {
+        let now = unix_now();
+        let before = self.model.borrow().settings();
+        self.model.borrow_mut().update(event, now);
+        let model = self.model.borrow();
+        let settings = model.settings();
+        if settings != before {
+            save(settings);
+        }
+        let view = model.panel(now);
+        self.hold_activity(view.playing);
+        self.timer.set(model.next_wake(now));
+    }
+
+    fn hold_activity(&self, playing: bool) {
+        let mut held = self.activity.borrow_mut();
+        let info = NSProcessInfo::processInfo();
+        if playing && held.is_none() {
+            *held = Some(
+                info.beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, ns_string!("Playing a song")),
+            );
+        } else if !playing && let Some(token) = held.take() {
+            // SAFETY: the token came from beginActivityWithOptions:reason:.
+            unsafe { info.endActivity(&token) };
+        }
+    }
+}
+
+#[derive(Default)]
+struct Timer(RefCell<Option<Retained<NSTimer>>>);
+
+impl Timer {
+    fn set(&self, at: Option<Unix>) {
+        let mut current = self.0.borrow_mut();
+        if let Some(old) = current.take() {
+            old.invalidate();
+        }
+        let Some(at) = at else { return };
+        let interval = (at - unix_now()).max(0.0);
+        let tick = RcBlock::new(|_: NonNull<NSTimer>| post(Event::Tick));
+        // SAFETY: the block captures nothing, so it is sendable.
+        let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(interval, false, &tick) };
+        timer.setTolerance(interval * 0.1);
+        // Common modes, so the timer also fires while the slider or a menu is tracking the mouse.
+        // SAFETY: NSRunLoopCommonModes is a constant Foundation defines.
+        unsafe { NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
+        *current = Some(timer);
+    }
+}
+
+fn unix_now() -> Unix {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+fn load() -> Settings {
+    let d = NSUserDefaults::standardUserDefaults();
+    let source = SOURCES.get(d.integerForKey(ns_string!("source")) as usize).map_or(SourceId::AppleMusic, |s| s.id);
+    let style = STYLES.get(d.integerForKey(ns_string!("style")) as usize).map_or(StyleId::Progress, |s| s.id);
+    // A missing key reads as false, so the cover stays off the photo until asked.
+    Settings { source, style, art_on_photo: d.boolForKey(ns_string!("artOnPhoto")) }
+}
+
+fn save(s: Settings) {
+    let d = NSUserDefaults::standardUserDefaults();
+    d.setInteger_forKey(s.source as isize, ns_string!("source"));
+    d.setInteger_forKey(s.style as isize, ns_string!("style"));
+    d.setBool_forKey(s.art_on_photo, ns_string!("artOnPhoto"));
+}
+
+fn main() {
+    run(MainThreadMarker::new().expect("main runs on the main thread"));
+}
+
+fn run(mtm: MainThreadMarker) {
+    let me = NSProcessInfo::processInfo().processIdentifier();
+    let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(BUNDLE_ID));
+    if running.iter().any(|other| other.processIdentifier() != me) {
+        return;
+    }
+
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+
+    let settings = load();
+    let state = App { model: RefCell::new(Model::new(settings)), timer: Timer::default(), activity: RefCell::new(None) };
+    APP.with(|cell| {
+        let _ = cell.set(state);
+    });
+    post(Event::PickSource(settings.source));
+
+    // SAFETY: the name is a constant AppKit defines.
+    let wake = unsafe { NSWorkspaceDidWakeNotification };
+    // The song may have stopped while the clock ran on.
+    observe(wake, || {
+        post(Event::Woke);
+    });
+
+    app.run();
+}
+
+fn observe(name: &NSNotificationName, run: impl Fn() + 'static) {
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| run());
+    // SAFETY: without a queue the block runs where NSWorkspace posts, which is the main thread.
+    let _ = unsafe {
+        NSWorkspace::sharedWorkspace().notificationCenter().addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
+    };
+}

@@ -1,5 +1,5 @@
 [workspace]
-members = ["logic"]
+members = ["logic", "app"]
 resolver = "3"
 
 # No panic = "abort": a panic in one worker thread must end only that thread.
