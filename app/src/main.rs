@@ -9,6 +9,7 @@ mod slack;
 mod touch;
 mod tour;
 mod ui;
+mod welcome;
 
 use std::{
     cell::{OnceCell, RefCell},
@@ -35,7 +36,7 @@ use objc2_foundation::{
     NSString, NSTimer, NSUserDefaults, ns_string,
 };
 
-use crate::{hud::HudWindow, menu::Menu, panel::Panel, shield::Shield, slack::SlackMsg, tour::TourWindow};
+use crate::{hud::HudWindow, menu::Menu, panel::Panel, shield::Shield, slack::SlackMsg, tour::TourWindow, welcome::Welcome};
 
 const BUNDLE_ID: &str = "app.songbadge";
 
@@ -46,6 +47,7 @@ pub struct App {
     pub menu: Menu,
     pub shield: Shield,
     pub tour: TourWindow,
+    pub welcome: Welcome,
     pub slack: Sender<SlackMsg>,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     art: Sender<(SourceId, SongNo, Track)>,
@@ -58,6 +60,11 @@ thread_local! {
     static APP: OnceCell<App> = const { OnceCell::new() };
 }
 
+/// For AppKit's own calls, which need an answer at once.
+pub fn welcome_is_open() -> bool {
+    APP.with(|app| app.get().is_some_and(|app| app.welcome.is_open()))
+}
+
 pub fn on_main(f: impl FnOnce(&App) + Send + 'static) {
     DispatchQueue::main().exec_async(move || {
         APP.with(|app| {
@@ -68,6 +75,12 @@ pub fn on_main(f: impl FnOnce(&App) + Send + 'static) {
     });
 }
 
+pub fn later(after: Duration, f: impl FnOnce(&App) + Send + 'static) {
+    if let Ok(when) = DispatchTime::try_from(after) {
+        DispatchQueue::main().after(when, || on_main(f)).ok();
+    }
+}
+
 pub fn post(event: Event) {
     on_main(move |app| app.handle(event))
 }
@@ -75,6 +88,9 @@ pub fn post(event: Event) {
 impl App {
     fn handle(&self, event: Event) {
         let now = unix_now();
+        if let Some(heard) = logic::welcome::heard(&event) {
+            on_main(move |app| welcome::input(app, heard));
+        }
         if let Event::Slack(report) = &event {
             self.menu.slack_changed(report.clone());
         }
@@ -246,6 +262,7 @@ fn run(mtm: MainThreadMarker) {
         menu: Menu::new(mtm),
         shield: Shield::new(mtm),
         tour: TourWindow::new(mtm),
+        welcome: Welcome::default(),
         slack: slack::start(),
         player: player::start(),
         art: art::start(),
@@ -255,10 +272,11 @@ fn run(mtm: MainThreadMarker) {
     APP.with(|cell| {
         let _ = cell.set(state);
     });
-    player::listen();
-    post(Event::PickSource(settings.source));
-    if touch::working() && !tour::seen() {
-        on_main(|app| app.tour.open());
+    if welcome::first_launch() {
+        on_main(|app| welcome::open_once_placed(app, 20));
+    } else {
+        player::listen();
+        post(Event::PickSource(settings.source));
     }
 
     // SAFETY: both names are constants AppKit defines.

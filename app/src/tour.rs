@@ -5,7 +5,6 @@ use std::{
 };
 
 use block2::RcBlock;
-use dispatch2::{DispatchQueue, DispatchTime};
 use logic::{
     gesture::{GESTURES, Gesture, Motion, Signal, Zone},
     tour::{Tour, is_real, lesson},
@@ -21,9 +20,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::CGAffineTransform;
 use objc2_core_graphics::CGPath;
-use objc2_foundation::{
-    NSArray, NSDictionary, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSString, NSUserDefaults, ns_string,
-};
+use objc2_foundation::{NSArray, NSDictionary, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSString, ns_string};
 use objc2_quartz_core::{
     CABasicAnimation, CAKeyframeAnimation, CALayer, CAMediaTiming, CAPropertyAnimation, CAShapeLayer, CATransaction, kCAAnimationPaced,
 };
@@ -176,10 +173,7 @@ impl TourWindow {
         window.setContentView(Some(&root));
 
         // The red button closes the window without us, so this is the one place every way out passes.
-        let closed = RcBlock::new(|_: NonNull<NSNotification>| {
-            touch::stop_teaching();
-            mark_seen();
-        });
+        let closed = RcBlock::new(|_: NonNull<NSNotification>| touch::stop_teaching());
         let center = NSNotificationCenter::defaultCenter();
         let closing = unsafe { NSWindowWillCloseNotification };
         // SAFETY: without a queue the block runs where the window posts, which is the main thread.
@@ -275,21 +269,13 @@ impl TourWindow {
     fn go(&self, tour: Tour) {
         self.tour.set(tour);
         touch::teach(tour.gesture());
-        if tour == Tour::Finished {
-            mark_seen();
-        }
         self.render();
-        if let Tour::Made { .. } = tour
-            && let Ok(later) = DispatchTime::try_from(CHECK_SHOWN_FOR)
-        {
-            let next = move || {
-                crate::on_main(move |app| {
-                    if app.tour.tour.get() == tour {
-                        app.tour.next();
-                    }
-                })
-            };
-            DispatchQueue::main().after(later, next).ok();
+        if let Tour::Made { .. } = tour {
+            crate::later(CHECK_SHOWN_FOR, move |app| {
+                if app.tour.tour.get() == tour {
+                    app.tour.next();
+                }
+            });
         }
     }
 
@@ -388,15 +374,7 @@ impl TourWindow {
     }
 }
 
-pub fn seen() -> bool {
-    NSUserDefaults::standardUserDefaults().boolForKey(ns_string!("tourSeen"))
-}
-
-fn mark_seen() {
-    NSUserDefaults::standardUserDefaults().setBool_forKey(true, ns_string!("tourSeen"));
-}
-
-fn announce(mtm: MainThreadMarker, text: &str) {
+pub fn announce(mtm: MainThreadMarker, text: &str) {
     let app = NSApplication::sharedApplication(mtm);
     let text = NSString::from_str(text);
     let high = NSNumber::new_isize(NSAccessibilityPriorityLevel::High.0);

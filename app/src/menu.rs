@@ -3,6 +3,7 @@ use std::cell::{OnceCell, RefCell};
 use logic::{
     gesture::{Action, GESTURES},
     slack::SlackReport,
+    welcome::Input,
 };
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -23,6 +24,7 @@ use crate::{
     slack::{SlackMsg, Token},
     touch,
     ui::rect,
+    welcome,
 };
 
 const STEPS: &str = "1. Click Create the Slack app, pick your workspace, click Create and Install, then Allow.\n\
@@ -51,6 +53,10 @@ define_class!(
     impl MenuTarget {
         #[unsafe(method(clicked:))]
         fn clicked(&self, sender: Option<&NSView>) {
+            // The scene would cover the player and the menu's windows.
+            if crate::welcome_is_open() {
+                return on_main(|app| welcome::input(app, Input::Skip));
+            }
             let menu = NSApplication::sharedApplication(self.mtm()).currentEvent().is_some_and(|e| {
                 e.r#type() == NSEventType::RightMouseUp || e.modifierFlags().contains(NSEventModifierFlags::Control)
             });
@@ -150,6 +156,15 @@ impl Menu {
     pub fn slack_changed(&self, report: SlackReport) {
         *self.target.ivars().slack.borrow_mut() = report;
     }
+
+    pub fn note_frame(&self) -> NSRect {
+        let button = self.target.ivars().item.get().and_then(|item| item.button(self.target.mtm()));
+        button.and_then(|b| b.window()).map_or(NSRect::ZERO, |w| w.frame())
+    }
+
+    pub fn target(&self) -> &AnyObject {
+        &self.target
+    }
 }
 
 impl MenuTarget {
@@ -232,7 +247,10 @@ impl MenuTarget {
         alert.window().setInitialFirstResponder(Some(&field));
         *self.ivars().dialog.borrow_mut() = Some((alert.clone(), field.clone()));
         // The tour floats, and a dialog blocks its close button.
-        on_main(|app| app.tour.close());
+        on_main(|app| {
+            app.tour.close();
+            app.panel.close();
+        });
         NSApplication::sharedApplication(mtm).activate();
         let answer = alert.runModal();
         *self.ivars().dialog.borrow_mut() = None;

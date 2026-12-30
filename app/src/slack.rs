@@ -52,6 +52,10 @@ impl Token {
     }
 }
 
+pub fn folder() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Application Support/SongBadge")
+}
+
 pub fn start() -> Sender<SlackMsg> {
     let (tx, rx) = channel();
     std::thread::spawn(move || slack_worker(rx));
@@ -131,7 +135,7 @@ impl Worker {
     fn new(token: Option<Token>) -> Worker {
         Worker {
             api: "https://slack.com/api".into(),
-            dir: PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Application Support/SongBadge"),
+            dir: folder(),
             token,
             me: None,
             unsaved: false,

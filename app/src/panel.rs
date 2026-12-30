@@ -1,5 +1,5 @@
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     ptr::NonNull,
     sync::Arc,
 };
@@ -14,10 +14,10 @@ use objc2::{
     AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained, runtime::AnyObject, sel,
 };
 use objc2_app_kit::{
-    NSAccessibility, NSActionCell, NSBackingStoreType, NSBezierPath, NSCell, NSColor, NSControl, NSEvent, NSEventMask, NSFont,
+    NSAccessibility, NSActionCell, NSBackingStoreType, NSBezierPath, NSCell, NSColor, NSControl, NSEvent, NSEventMask, NSEventType, NSFont,
     NSFontWeightBold, NSFontWeightRegular, NSGraphicsContext, NSImage, NSImageScaling, NSImageView, NSPanel, NSPopUpMenuWindowLevel,
     NSResponder, NSShadow, NSSlider, NSSliderCell, NSTextAlignment, NSTextField, NSView, NSWindow, NSWindowCollectionBehavior,
-    NSWindowStyleMask, NSWorkspace, NSWorkspaceOpenConfiguration,
+    NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::{CFData, CFRetained, CGFloat};
 use objc2_core_graphics::{
@@ -29,8 +29,9 @@ use objc2_quartz_core::{
 };
 
 use crate::{
+    App,
     art::{APPLE_MUSIC_ICON, SPOTIFY_ICON},
-    post,
+    player, post,
     ui::{
         Control, DOWN, Flipped, Glyph, Look, animate, attributed, clicking, css_ease, ease, font, gradient, hex, host, label, object,
         place, rect, reduce_motion, rgb, rounded, screen_at, shadow, white,
@@ -242,7 +243,8 @@ impl Scrubber {
 define_class!(
     #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
-    struct PanelWindow;
+    #[ivars = fn(&App)]
+    pub struct PanelWindow;
 
     impl PanelWindow {
         #[unsafe(method(canBecomeKeyWindow))]
@@ -250,21 +252,38 @@ define_class!(
             true
         }
 
-        #[unsafe(method(keyDown:))]
-        fn key_down(&self, event: &NSEvent) {
-            if event.keyCode() == ESCAPE {
-                crate::on_main(|app| app.panel.close());
+        // Here and not in keyDown:, so the web page never sees Escape.
+        #[unsafe(method(sendEvent:))]
+        fn send_event(&self, event: &NSEvent) {
+            if event.r#type() == NSEventType::KeyDown && event.keyCode() == ESCAPE {
+                crate::on_main(*self.ivars());
             } else {
-                let _: () = unsafe { msg_send![super(self), keyDown: event] };
+                let _: () = unsafe { msg_send![super(self), sendEvent: event] };
             }
         }
 
         #[unsafe(method(cancelOperation:))]
         fn cancel_operation(&self, _sender: Option<&AnyObject>) {
-            crate::on_main(|app| app.panel.close());
+            crate::on_main(*self.ivars());
         }
     }
 );
+
+impl PanelWindow {
+    pub fn new(mtm: MainThreadMarker, frame: NSRect, escape: fn(&App)) -> Retained<PanelWindow> {
+        let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
+        let this = PanelWindow::alloc(mtm).set_ivars(escape);
+        let window: Retained<PanelWindow> = unsafe {
+            msg_send![super(this), initWithContentRect: frame, styleMask: style, backing: NSBackingStoreType::Buffered, defer: false]
+        };
+        window.setOpaque(false);
+        window.setBackgroundColor(Some(&NSColor::clearColor()));
+        window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
+        window.setHidesOnDeactivate(false);
+        unsafe { window.setReleasedWhenClosed(false) };
+        window
+    }
+}
 
 struct Ui {
     root: Retained<NSView>,
@@ -519,27 +538,19 @@ pub struct Panel {
     ui: Ui,
     state: Cell<State>,
     clicks: RefCell<Option<Retained<AnyObject>>>,
+    card: OnceCell<Retained<PanelWindow>>,
 }
 
 impl Panel {
     pub fn new(mtm: MainThreadMarker) -> Panel {
         let ui = Ui::new(mtm);
         ui.layout(gap(FULL));
-        let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
-        let this = PanelWindow::alloc(mtm).set_ivars(());
-        let window: Retained<PanelWindow> = unsafe {
-            msg_send![super(this), initWithContentRect: rect(0.0, 0.0, W, FULL), styleMask: style, backing: NSBackingStoreType::Buffered, defer: false]
-        };
-        window.setOpaque(false);
-        window.setBackgroundColor(Some(&NSColor::clearColor()));
+        let window = PanelWindow::new(mtm, rect(0.0, 0.0, W, FULL), |app| app.panel.close());
         window.setHasShadow(true);
         window.setLevel(NSPopUpMenuWindowLevel);
-        window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
-        window.setHidesOnDeactivate(false);
         window.setAutorecalculatesKeyViewLoop(true);
-        unsafe { window.setReleasedWhenClosed(false) };
         window.setContentView(Some(&ui.root));
-        Panel { window, ui, state: Cell::new(State::Closed), clicks: RefCell::new(None) }
+        Panel { window, ui, state: Cell::new(State::Closed), clicks: RefCell::new(None), card: OnceCell::new() }
     }
 
     pub fn toggle(&self, under: NSRect) {
@@ -564,6 +575,15 @@ impl Panel {
         self.state.get() != State::Closed
     }
 
+    pub fn frame(&self) -> NSRect {
+        self.window.frame()
+    }
+
+    /// The welcome's card, which closes with the panel.
+    pub fn set_card(&self, card: Retained<PanelWindow>) {
+        let _ = self.card.set(card);
+    }
+
     pub fn show(&self, view: &PanelView) {
         match self.state.get() {
             State::Closed => {}
@@ -585,6 +605,9 @@ impl Panel {
             return;
         }
         self.window.orderOut(None);
+        if let Some(card) = self.card.get() {
+            card.orderOut(None);
+        }
         if let Some(monitor) = self.clicks.take() {
             unsafe { NSEvent::removeMonitor(&monitor) };
         }
@@ -602,13 +625,7 @@ impl Panel {
                 }
             }
             Buttons::NeedPlayer => {
-                if let Some(app) = workspace.URLForApplicationWithBundleIdentifier(&NSString::from_str(source.row().bundle_id)) {
-                    workspace.openApplicationAtURL_configuration_completionHandler(
-                        &app,
-                        &NSWorkspaceOpenConfiguration::configuration(),
-                        None,
-                    );
-                }
+                player::open(source, true);
             }
         }
     }

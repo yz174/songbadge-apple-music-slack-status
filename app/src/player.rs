@@ -3,8 +3,8 @@ use logic::model::{Event, PlayerCommand, PlayerError, Playing, Report, SongNo, T
 use logic::source::{SOURCES, Source, SourceId};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::NSObject;
-use objc2::{AnyThread, ClassType, define_class, msg_send, sel};
-use objc2_app_kit::NSRunningApplication;
+use objc2::{AnyThread, ClassType, Encoding, RefEncode, define_class, msg_send, sel};
+use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{
     NSAppleEventDescriptor, NSAppleEventSendOptions, NSDictionary, NSDistributedNotificationCenter, NSNotification,
     NSNotificationSuspensionBehavior, NSNumber, NSString,
@@ -104,11 +104,66 @@ fn player_worker(rx: Receiver<Job>) {
         let other = job.0.other();
         if job.2 == PlayerCommand::ReadAll
             && !plays
-            && let Ok(report) = autoreleasepool(|_| read_all(other.row()))
+            && let Ok(report) = autoreleasepool(|_| permission(other, false).and_then(|()| read_all(other.row())))
         {
             post(Event::Player(other, report));
         }
     }
+}
+
+#[repr(C)]
+struct AEDesc {
+    _opaque: [u8; 0],
+}
+
+// SAFETY: this is the type code the runtime gives for aeDesc.
+unsafe impl RefEncode for AEDesc {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct(
+        "AEDesc",
+        &[Encoding::UInt, Encoding::Pointer(&Encoding::Pointer(&Encoding::Struct("OpaqueAEDataStorageType", &[])))],
+    ));
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn AEDeterminePermissionToAutomateTarget(target: *const AEDesc, class: u32, id: u32, ask: u8) -> i32;
+}
+
+/// With `ask` it can block until the user answers the macOS prompt.
+fn permission(source: SourceId, ask: bool) -> Result<(), PlayerError> {
+    let target = NSAppleEventDescriptor::descriptorWithBundleIdentifier(&NSString::from_str(source.row().bundle_id));
+    let any = fcc(b"****");
+    // SAFETY: the target keeps its AEDesc alive, and the call may run on any thread but the main one.
+    let code = unsafe {
+        let desc: *const AEDesc = msg_send![&*target, aeDesc];
+        AEDeterminePermissionToAutomateTarget(desc, any, any, u8::from(ask))
+    };
+    if code == 0 { Ok(()) } else { Err(failure(code as isize)) }
+}
+
+/// Blocks until the user answers. macOS only asks about a player that runs, so a closed one opens behind the other windows first.
+pub fn ask_permission(source: SourceId) {
+    autoreleasepool(|_| {
+        if permission(source, true) != Err(PlayerError::NotRunning) || !open(source, false) {
+            return;
+        }
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(250));
+            if permission(source, true) != Err(PlayerError::NotRunning) {
+                return;
+            }
+        }
+    });
+}
+
+/// False when the player isn't installed.
+pub fn open(source: SourceId, in_front: bool) -> bool {
+    let workspace = NSWorkspace::sharedWorkspace();
+    let Some(app) = workspace.URLForApplicationWithBundleIdentifier(&NSString::from_str(source.row().bundle_id)) else { return false };
+    let how = NSWorkspaceOpenConfiguration::configuration();
+    how.setActivates(in_front);
+    workspace.openApplicationAtURL_configuration_completionHandler(&app, &how, None);
+    true
 }
 
 fn outdated(job: &Job, waiting: &VecDeque<Job>) -> bool {
