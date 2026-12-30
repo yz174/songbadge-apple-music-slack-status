@@ -375,4 +375,17 @@ mod tests {
         assert_eq!(r.track.and_then(|t| t.length), Some(200.5));
         assert_eq!(r.position, Some(12.5));
     }
+
+    #[test]
+    fn numbers_no_song_has_are_dropped() {
+        for wild in [f64::INFINITY, f64::NAN, 1e300, -1e300] {
+            let r = report(
+                SourceId::Spotify,
+                &[("Player State", "Playing"), ("Name", "Bloom")],
+                &[("Duration", wild), ("Playback Position", wild)],
+            )
+            .expect("a report");
+            assert_eq!((r.track.map(|t| t.length), r.position), (Some(None), None), "{wild}");
+        }
+    }
 }
