@@ -188,7 +188,8 @@ impl Model {
                     Err(PlayerError::NotRunning) => {
                         let was_playing = self.playing == Playing::Yes;
                         self.playing_is(Playing::Stopped, now);
-                        if was_playing && self.other.playing == Playing::Yes {
+                        // Even to a paused one: a player that crashed unseen may have taken its place.
+                        if was_playing && self.other.playing != Playing::Stopped {
                             let heard = self.show_other(now);
                             return self.report(heard, now);
                         }
@@ -617,6 +618,19 @@ mod tests {
             assert_eq!(effects, [Effect::Player(AM, 6, ReadPosition), Effect::FindCover(AM, 6, bloom())]);
             assert_eq!((m.panel(7.0).playing, m.panel(7.0).buttons), (true, Buttons::Work));
         }
+    }
+
+    #[test]
+    fn a_player_that_crashed_unseen_hands_back_to_the_paused_one() {
+        let mut m = playing();
+        m.update(spotify(bloom(), Playing::Yes), 5.0);
+        m.update(heard(tide(), Playing::Paused), 6.0);
+        m.update(heard(tide(), Playing::Yes), 7.0);
+        m.update(heard(tide(), Playing::Paused), 8.0);
+        assert_eq!(shown(&m).0, SP, "nobody told us that Spotify crashed");
+        m.update(Event::Position(m.song, Err(PlayerError::NotRunning)), 8.1);
+        assert_eq!(shown(&m), (AM, "Slow Tide".into()));
+        assert_eq!((m.panel(8.1).playing, m.panel(8.1).buttons), (false, Buttons::Work));
     }
 
     #[test]
