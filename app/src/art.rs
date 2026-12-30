@@ -29,6 +29,8 @@ pub fn agent() -> &'static ureq::Agent {
             .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
             .timeout_global(Some(Duration::from_secs(10)))
             .user_agent("SongBadge/0.1")
+            // For redirects as well. The fake Slack in the tests has no certificate.
+            .https_only(!cfg!(test))
             .build()
             .into()
     })
