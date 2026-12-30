@@ -1,5 +1,6 @@
 mod art;
 mod hud;
+mod menu;
 mod panel;
 mod player;
 mod slack;
@@ -20,17 +21,17 @@ use logic::{
     source::{SOURCES, SourceId},
     status::{STYLES, StyleId},
 };
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained, runtime::ProtocolObject};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained, runtime::ProtocolObject, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSRunningApplication, NSWorkspace,
-    NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSApplicationTerminateReply, NSMenu, NSMenuItem,
+    NSRunningApplication, NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
     NSActivityOptions, NSNotification, NSNotificationName, NSObject, NSObjectProtocol, NSProcessInfo, NSRunLoop, NSRunLoopCommonModes,
     NSString, NSTimer, NSUserDefaults, ns_string,
 };
 
-use crate::{hud::HudWindow, panel::Panel, slack::SlackMsg};
+use crate::{hud::HudWindow, menu::Menu, panel::Panel, slack::SlackMsg};
 
 const BUNDLE_ID: &str = "app.songbadge";
 
@@ -38,6 +39,7 @@ pub struct App {
     pub model: RefCell<Model>,
     pub panel: Panel,
     pub hud: HudWindow,
+    pub menu: Menu,
     pub slack: Sender<SlackMsg>,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     art: Sender<(SourceId, SongNo, Track)>,
@@ -67,6 +69,9 @@ pub fn post(event: Event) {
 impl App {
     fn handle(&self, event: Event) {
         let now = unix_now();
+        if let Event::Slack(report) = &event {
+            self.menu.slack_changed(report.clone());
+        }
         let before = self.model.borrow().settings();
         let effects = self.model.borrow_mut().update(event, now);
         for e in effects {
@@ -185,6 +190,24 @@ fn reply_terminate() {
     }
 }
 
+/// Cmd-V in the token dialog needs an Edit menu. AppKit takes the first item as the app menu.
+fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
+    let edit = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Edit"));
+    for (title, action, key) in
+        [("Cut", sel!(cut:), "x"), ("Copy", sel!(copy:), "c"), ("Paste", sel!(paste:), "v"), ("Select all", sel!(selectAll:), "a")]
+    {
+        // SAFETY: these are the standard NSText and NSResponder actions.
+        let _ = unsafe { edit.addItemWithTitle_action_keyEquivalent(&NSString::from_str(title), Some(action), &NSString::from_str(key)) };
+    }
+    let main = NSMenu::new(mtm);
+    for submenu in [NSMenu::new(mtm), edit] {
+        let item = NSMenuItem::new(mtm);
+        item.setSubmenu(Some(&submenu));
+        main.addItem(&item);
+    }
+    main
+}
+
 fn main() {
     run(MainThreadMarker::new().expect("main runs on the main thread"));
 }
@@ -200,12 +223,14 @@ fn run(mtm: MainThreadMarker) {
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let delegate = Delegate::new(mtm);
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+    app.setMainMenu(Some(&main_menu(mtm)));
 
     let settings = load();
     let state = App {
         model: RefCell::new(Model::new(settings)),
         panel: Panel::new(mtm),
         hud: HudWindow::new(mtm),
+        menu: Menu::new(mtm),
         slack: slack::start(),
         player: player::start(),
         art: art::start(),
