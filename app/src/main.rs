@@ -1,6 +1,9 @@
+mod player;
+
 use std::{
     cell::{OnceCell, RefCell},
     ptr::NonNull,
+    sync::mpsc::Sender,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -23,6 +26,7 @@ const BUNDLE_ID: &str = "app.songbadge";
 
 pub struct App {
     pub model: RefCell<Model>,
+    player: Sender<(SourceId, SongNo, PlayerCommand)>,
     timer: Timer,
     /// Held while a song plays, so App Nap does not delay the timer.
     activity: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
@@ -50,7 +54,15 @@ impl App {
     fn handle(&self, event: Event) {
         let now = unix_now();
         let before = self.model.borrow().settings();
-        self.model.borrow_mut().update(event, now);
+        let effects = self.model.borrow_mut().update(event, now);
+        for e in effects {
+            match e {
+                Effect::Player(s, n, c) => {
+                    self.player.send((s, n, c)).ok();
+                }
+                Effect::FindCover(..) | Effect::Hud(_) => {}
+            }
+        }
         let model = self.model.borrow();
         let settings = model.settings();
         if settings != before {
@@ -131,10 +143,12 @@ fn run(mtm: MainThreadMarker) {
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
     let settings = load();
-    let state = App { model: RefCell::new(Model::new(settings)), timer: Timer::default(), activity: RefCell::new(None) };
+    let state =
+        App { model: RefCell::new(Model::new(settings)), player: player::start(), timer: Timer::default(), activity: RefCell::new(None) };
     APP.with(|cell| {
         let _ = cell.set(state);
     });
+    player::listen();
     post(Event::PickSource(settings.source));
 
     // SAFETY: the name is a constant AppKit defines.
