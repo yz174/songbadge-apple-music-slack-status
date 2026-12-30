@@ -3,6 +3,7 @@ mod hud;
 mod menu;
 mod panel;
 mod player;
+mod shield;
 mod slack;
 mod ui;
 
@@ -31,7 +32,7 @@ use objc2_foundation::{
     NSString, NSTimer, NSUserDefaults, ns_string,
 };
 
-use crate::{hud::HudWindow, menu::Menu, panel::Panel, slack::SlackMsg};
+use crate::{hud::HudWindow, menu::Menu, panel::Panel, shield::Shield, slack::SlackMsg};
 
 const BUNDLE_ID: &str = "app.songbadge";
 
@@ -40,6 +41,7 @@ pub struct App {
     pub panel: Panel,
     pub hud: HudWindow,
     pub menu: Menu,
+    pub shield: Shield,
     pub slack: Sender<SlackMsg>,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     art: Sender<(SourceId, SongNo, Track)>,
@@ -231,6 +233,7 @@ fn run(mtm: MainThreadMarker) {
         panel: Panel::new(mtm),
         hud: HudWindow::new(mtm),
         menu: Menu::new(mtm),
+        shield: Shield::new(mtm),
         slack: slack::start(),
         player: player::start(),
         art: art::start(),
