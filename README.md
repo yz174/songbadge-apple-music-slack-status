@@ -25,6 +25,8 @@ A free macOS menu bar app with a small player and trackpad gestures.
 3. Go to System Settings → Privacy & Security and click **Open Anyway**.
 4. Let it control Music or Spotify when macOS asks.
 
+Or let your AI agent do it. Send it the link to this repo and say **"Set this up for me"**. It finds the steps in [AGENTS.md](AGENTS.md).
+
 ## Connect Slack
 
 1. Right-click the music note in your menu bar and choose **Connect Slack…**
@@ -64,7 +66,7 @@ You can turn each one off in the menu.
 <summary><b>Slack icons and progress bar</b></summary>
 <br>
 
-Slack shows these as custom emoji. [Add the pictures](https://slack.com/help/articles/206870177-Add-custom-emoji) from the **Slack emoji** folder in the DMG and name each one like its file. Without them you get a plain 🎧 or 💿 and no bar.
+Slack shows these as custom emoji. [Add the pictures](https://slack.com/help/articles/206870177-Add-custom-emoji) from the **Slack emoji** folder in the DMG and name each one like its file, then quit and reopen SongBadge. Without them you get a plain 🎧 or 💿 and no bar.
 
 | For | Add |
 |---|---|
@@ -96,6 +98,18 @@ Turn on **Album art on my photo** in the player. Your own photo comes back when 
 </details>
 
 <details>
+<summary><b>Check that your download is real</b></summary>
+<br>
+
+Download SongBadge only from this page. To check the app in your Applications folder, run this in Terminal. No output means it's the real one.
+
+```bash
+codesign --verify --strict -R='identifier "app.songbadge" and certificate leaf = H"a790622041d3c658591be7a37d4f23418019664e"' /Applications/SongBadge.app
+```
+
+</details>
+
+<details>
 <summary><b>Known limits</b></summary>
 <br>
 
@@ -112,7 +126,7 @@ Turn on **Album art on my photo** in the player. Your own photo comes back when 
 <summary><b>Uninstall</b></summary>
 <br>
 
-Choose **Disconnect Slack** in the menu, quit SongBadge and move it to the Trash. You can delete your Slack app at [api.slack.com/apps](https://api.slack.com/apps).
+Choose **Disconnect Slack** in the menu, quit SongBadge and move it to the Trash. Then delete your Slack app at [api.slack.com/apps](https://api.slack.com/apps), which cancels its token.
 
 </details>
 
