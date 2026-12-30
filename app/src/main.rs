@@ -1,5 +1,6 @@
 mod art;
 mod hud;
+mod panel;
 mod player;
 mod ui;
 
@@ -25,12 +26,13 @@ use objc2_foundation::{
     NSTimer, NSUserDefaults, ns_string,
 };
 
-use crate::hud::HudWindow;
+use crate::{hud::HudWindow, panel::Panel};
 
 const BUNDLE_ID: &str = "app.songbadge";
 
 pub struct App {
     pub model: RefCell<Model>,
+    pub panel: Panel,
     pub hud: HudWindow,
     player: Sender<(SourceId, SongNo, PlayerCommand)>,
     art: Sender<(SourceId, SongNo, Track)>,
@@ -80,6 +82,7 @@ impl App {
         }
         let view = model.panel(now);
         self.hold_activity(view.playing);
+        self.panel.show(&view);
         self.timer.set(model.next_wake(now));
     }
 
@@ -155,6 +158,7 @@ fn run(mtm: MainThreadMarker) {
     let settings = load();
     let state = App {
         model: RefCell::new(Model::new(settings)),
+        panel: Panel::new(mtm),
         hud: HudWindow::new(mtm),
         player: player::start(),
         art: art::start(),
