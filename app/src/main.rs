@@ -5,6 +5,7 @@ mod panel;
 mod player;
 mod shield;
 mod slack;
+mod touch;
 mod ui;
 
 use std::{
@@ -211,7 +212,12 @@ fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
 }
 
 fn main() {
-    run(MainThreadMarker::new().expect("main runs on the main thread"));
+    let mtm = MainThreadMarker::new().expect("main runs on the main thread");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["--touches"] => touch::print_touches(),
+        _ => run(mtm),
+    }
 }
 
 fn run(mtm: MainThreadMarker) {
