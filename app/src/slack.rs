@@ -502,7 +502,7 @@ impl Worker {
 
 fn answer(sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, Fail> {
     let mut response = sent.map_err(|_| Fail::Retry)?;
-    let wait = |seconds: u64| Fail::Wait(Instant::now() + Duration::from_secs(seconds.max(1)));
+    let wait = |seconds: u64| Fail::Wait(Instant::now() + Duration::from_secs(seconds.clamp(1, 3600)));
     if response.status() == 429 {
         let after = response.headers().get("retry-after").and_then(|v| v.to_str().ok()?.trim().parse().ok());
         return Err(wait(after.unwrap_or(60)));
