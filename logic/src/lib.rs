@@ -1,4 +1,5 @@
 pub mod cover;
+pub mod gesture;
 pub mod model;
 pub mod slack;
 pub mod source;
