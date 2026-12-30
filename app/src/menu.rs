@@ -1,6 +1,9 @@
 use std::cell::{OnceCell, RefCell};
 
-use logic::slack::SlackReport;
+use logic::{
+    gesture::{Action, GESTURES},
+    slack::SlackReport,
+};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -18,6 +21,7 @@ use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use crate::{
     on_main,
     slack::{SlackMsg, Token},
+    touch,
     ui::rect,
 };
 
@@ -89,6 +93,18 @@ define_class!(
         #[unsafe(method(login:))]
         fn login(&self, _sender: Option<&AnyObject>) {
             flip_login(self.mtm());
+        }
+
+        #[unsafe(method(allowGestures:))]
+        fn allow_gestures(&self, _sender: Option<&AnyObject>) {
+            touch::ask_permission();
+        }
+
+        #[unsafe(method(gesture:))]
+        fn gesture(&self, sender: Option<&NSMenuItem>) {
+            let Some(i) = sender.and_then(|s| usize::try_from(s.tag()).ok()) else { return };
+            let rows = touch::rows();
+            touch::set_rows(rows.with(i, !rows.has(i)));
         }
 
         #[unsafe(method(quit:))]
@@ -166,6 +182,24 @@ impl MenuTarget {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         let login = add(&menu, "Start at login", Some(sel!(login:)));
         login.setState(check(unsafe { SMAppService::mainAppService().status() } == SMAppServiceStatus::Enabled));
+        let gestures = NSMenu::new(mtm);
+        if !touch::working() {
+            add(&gestures, "Not working on this trackpad", None);
+        }
+        let (rows, trusted) = (touch::rows(), touch::trusted());
+        for (i, gesture) in GESTURES.iter().enumerate() {
+            let songs = gesture.action == Action::Tab && !trusted;
+            let label = if songs { "Bottom edge: next or previous song" } else { gesture.label };
+            let row = add(&gestures, label, Some(sel!(gesture:)));
+            row.setTag(i as isize);
+            row.setState(check(rows.has(i)));
+        }
+        if !trusted {
+            gestures.addItem(&NSMenuItem::separatorItem(mtm));
+            add(&gestures, "Switch tabs from the bottom edge (needs permission)…", Some(sel!(allowGestures:)));
+        }
+        let parent = add(&menu, "Trackpad gestures", None);
+        menu.setSubmenu_forItem(Some(&gestures), &parent);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         add(&menu, "Quit", Some(sel!(quit:)));
         menu
