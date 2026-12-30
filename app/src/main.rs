@@ -1,4 +1,5 @@
 mod art;
+mod controls;
 mod hud;
 mod menu;
 mod panel;
@@ -234,6 +235,8 @@ fn run(mtm: MainThreadMarker) {
     app.setMainMenu(Some(&main_menu(mtm)));
 
     let settings = load();
+    let controls = controls::start();
+    touch::start(controls);
     let state = App {
         model: RefCell::new(Model::new(settings)),
         panel: Panel::new(mtm),
@@ -263,8 +266,9 @@ fn run(mtm: MainThreadMarker) {
         APP.with(|app| app.get().map(|app| app.slack.send(SlackMsg::Sleep(done))));
         wait.recv_timeout(Duration::from_secs(7)).ok();
     });
-    // The song may have stopped while the clock ran on.
+    // The trackpads stop reporting during sleep, and the song may have stopped while the clock ran on.
     observe(wake, || {
+        touch::restart();
         APP.with(|app| app.get().map(|app| app.slack.send(SlackMsg::Wake)));
         post(Event::Woke);
     });
